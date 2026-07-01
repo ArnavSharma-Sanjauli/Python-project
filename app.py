@@ -211,7 +211,7 @@ with tab1:
 # =====================================================================
 with tab2:
     st.write("### 🌦️ Live Weather Tracker")
-    st.write("Fetch real-time weather details for major Indian cities using a live public API.")
+    st.write("Fetch real-time weather details for any city in the world using a live public API.")
 
     # 1. Dictionary storing 5 Indian cities with their respective coordinates (latitude and longitude)
     cities = {
@@ -222,14 +222,47 @@ with tab2:
         "Bengaluru": {"lat": 12.9716, "lon": 77.5946}
     }
 
-    # 2. Selectbox dropdown to pick a city from the list of keys
-    selected_city = st.selectbox("Select a city", list(cities.keys()))
+    # Added interactive selector for teacher presentation (Preset list vs Live Search)
+    weather_mode = st.radio("Select Weather Input Mode", ["Use Preset Indian Cities", "Live City Search (Type Any City)"], horizontal=True)
 
-    # 3. Retrieve coordinates and query the free Open-Meteo public API when a city is chosen
-    if selected_city:
-        city_coords = cities[selected_city]
-        lat = city_coords["lat"]
-        lon = city_coords["lon"]
+    lat, lon, display_name = None, None, None
+
+    if weather_mode == "Use Preset Indian Cities":
+        # 2. Selectbox dropdown to pick a city from the list of keys
+        selected_city = st.selectbox("Select a city", list(cities.keys()))
+        if selected_city:
+            city_coords = cities[selected_city]
+            lat = city_coords["lat"]
+            lon = city_coords["lon"]
+            display_name = selected_city
+    else:
+        # Live Search: Input box to type any city name in the world
+        search_query = st.text_input("Type any city name (e.g. London, Shimla, New York, Tokyo)", value="Shimla")
+        if search_query:
+            # Query the free geocoding API live to fetch latitude and longitude for the typed name
+            geocode_url = f"https://geocoding-api.open-meteo.com/v1/search?name={search_query}&count=1"
+            try:
+                geo_resp = requests.get(geocode_url, timeout=10)
+                if geo_resp.status_code == 200:
+                    geo_data = geo_resp.json()
+                    results = geo_data.get("results", [])
+                    if results:
+                        location = results[0]
+                        lat = location.get("latitude")
+                        lon = location.get("longitude")
+                        city_name = location.get("name")
+                        country = location.get("country", "")
+                        display_name = f"{city_name}, {country}" if country else city_name
+                        st.success(f"Resolved coordinates: {lat}, {lon} for {display_name}")
+                    else:
+                        st.error(f"Could not find coordinates for '{search_query}'. Please verify spelling.")
+                else:
+                    st.error("Location lookup service is currently unavailable.")
+            except Exception as e:
+                st.error("Failed to connect to location lookup service.")
+
+    # 3. Retrieve coordinates and query the free Open-Meteo public API when coordinates are available
+    if lat is not None and lon is not None:
         api_url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current_weather=true"
 
         # 6. Call the API inside a try-except block to gracefully handle failures (no connection, etc.)
@@ -255,7 +288,7 @@ with tab2:
                         temp_status = "❄️ Cold"
 
                     # 4. Display the temperature, classification, and windspeed details in a clean column display
-                    st.write(f"### Current Weather in {selected_city}")
+                    st.write(f"### Current Weather in {display_name}")
                     w_col1, w_col2, w_col3 = st.columns(3)
                     with w_col1:
                         st.metric("Temperature", f"{temp} °C")
